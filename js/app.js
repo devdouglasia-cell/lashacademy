@@ -24,11 +24,55 @@ function defaultState(){
     pago: false,
     badges: [],
     certificado: null, // { codigo, data }
-    extrasComprados: [] // ids de COURSE_DATA.extras já adquiridos (comprados ou resgatados como bônus)
+    extrasComprados: [] // ids de COURSE_DATA.extras já adquiridos (comprados)
   };
 }
 
 let state = loadState();
+
+// Comprovante de pagamento da Formação (ID do pagamento no Mercado Pago).
+// O acesso às aulas pagas só vale com esse ID verificado no servidor —
+// `state.pago` sozinho (localStorage) não abre conteúdo pago. Limites
+// honestos: o ID pode ser compartilhado e não há identidade da aluna;
+// o travamento real, com cadastro, fica para a Fase 2.
+const PAYMENT_KEY = "lashacademy_payment_id";
+
+function getPaymentId(){
+  try{ return localStorage.getItem(PAYMENT_KEY) || ""; }catch(e){ return ""; }
+}
+
+function setPaymentId(id){
+  try{ if(id) localStorage.setItem(PAYMENT_KEY, String(id)); }catch(e){}
+}
+
+function clearPaymentId(){
+  try{ localStorage.removeItem(PAYMENT_KEY); }catch(e){}
+}
+
+// Confere no servidor se o pagamento guardado ainda é uma compra aprovada
+// da Formação. Sem comprovante, o acesso pago é desativado (até hoje não
+// há alunas pagantes, então ninguém perde acesso real com isso).
+async function verificarAcessoSalvo(){
+  const paymentId = getPaymentId();
+  if(!paymentId){
+    if(state.pago){ state.pago = false; saveState(); }
+    return;
+  }
+  try{
+    const r = await fetch("/api/verificar-acesso", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paymentId })
+    });
+    const dados = await r.json();
+    const ok = r.ok && dados.ok === true;
+    if(state.pago !== ok){ state.pago = ok; saveState(); }
+    if(!ok) clearPaymentId();
+  }catch(e){
+    // Falha de rede: mantém o estado local. O conteúdo pago é verificado
+    // de novo no servidor ao abrir cada aula.
+  }
+}
 
 // Seleção temporária de extras na loja (carrinho da página "Extras") — não persiste entre sessões
 let carrinhoExtras = new Set();
@@ -86,17 +130,9 @@ function cursoCompletoPago(){
   return state.pago && aulasPago.every(id => state.concluidas.includes(id)) && state.quizzesAprovados.includes("pago");
 }
 
-/* ---------------- Extras / Bônus — helpers ---------------- */
-function extraBonusAtivo(extra){
-  return !!extra.bonusGratisAte && new Date(extra.bonusGratisAte).getTime() > Date.now();
-}
-
+/* ---------------- Extras — helpers ---------------- */
 function possuiExtra(id){
   return state.extrasComprados.includes(id);
-}
-
-function formatarDataCurta(iso){
-  return new Date(iso).toLocaleDateString("pt-BR");
 }
 
 function formatarPreco(valor){
@@ -130,6 +166,8 @@ window.addEventListener("hashchange", render);
 window.addEventListener("DOMContentLoaded", () => {
   buildSidebar();
   render();
+  // Revalida o acesso pago no servidor; se mudar, redesenha a tela.
+  verificarAcessoSalvo().then(()=>{ render(); });
 });
 
 function navigate(route){
@@ -141,7 +179,7 @@ function buildSidebar(){
     { key: "dashboard", label: "Dashboard", icon: ICONS.dashboard },
     { key: "cursos", label: "Cursos / Módulos", icon: ICONS.cursos },
     { key: "mapeamentos", label: "Mapeamentos", icon: ICONS.mapa },
-    { key: "extras", label: "Extras / Bônus", icon: ICONS.extras },
+    { key: "extras", label: "Extras", icon: ICONS.extras },
     { key: "conquistas", label: "Minhas Conquistas", icon: ICONS.conquistas },
     { key: "perfil", label: "Perfil / Certificado", icon: ICONS.perfil },
   ];
@@ -360,6 +398,9 @@ function attachCursosEvents(){
 }
 
 /* ---------------- AULA ---------------- */
+// Aulas pagas: o conteúdo NÃO está em js/data.js — ele vem do servidor
+// (/api/aula) após verificação do pagamento. Sem acesso verificado, a aula
+// mostra só o cadeado e o botão de liberação.
 function viewAula(idStr){
   const id = parseInt(idStr, 10);
   const aula = COURSE_DATA.aulas.find(a => a.id === id);
@@ -367,6 +408,16 @@ function viewAula(idStr){
 
   if(aula.modulo === "pago" && !state.pago){
     setTimeout(()=> openUpsellModal(), 50);
+    return `
+      <button class="btn btn-outline" style="margin-bottom:18px;" onclick="navigate('cursos')">← Voltar aos cursos</button>
+      <div class="card">
+        <div class="eyebrow">Formação Completa · Aula ${aula.id}</div>
+        <h1 class="font-display" style="font-size:1.5rem;margin:6px 0 8px;">${aula.titulo}</h1>
+        <p style="color:var(--cinza);">${aula.resumo}</p>
+        <p>Esta aula faz parte da <strong>Formação Profissional Completa</strong>. Libere o acesso para ver o conteúdo.</p>
+        <button class="btn btn-gold" onclick="openUpsellModal()">Liberar Formação Completa — R$ 97,00</button>
+      </div>
+    `;
   }
 
   const idx = COURSE_DATA.aulas.findIndex(a=>a.id===id);
@@ -374,15 +425,9 @@ function viewAula(idStr){
   const proxima = COURSE_DATA.aulas[idx+1];
   const done = state.concluidas.includes(id);
 
-  return `
-    <button class="btn btn-outline" style="margin-bottom:18px;" onclick="navigate('cursos')">← Voltar aos cursos</button>
-    <div class="eyebrow">${aula.modulo === "pago" ? "Formação Completa" : "Módulo Gratuito"} · Aula ${aula.id}</div>
-    <h1 class="font-display" style="font-size:1.9rem;margin:6px 0 4px;">${aula.titulo}</h1>
-    <p style="color:var(--cinza);">${aula.duracao} · +${aula.xp} XP ao concluir</p>
-    <div class="lash-divider"><div class="line"></div><span>✦</span><div class="line"></div></div>
-
-    <div class="card" style="margin-bottom:20px;">
-      <p style="font-style:italic;color:var(--rosa-forte);margin-top:0;">${aula.resumo}</p>
+  const corpoAula = aula.modulo === "pago"
+    ? `<div id="conteudo-aula-paga"><p style="color:var(--cinza);">Carregando conteúdo da aula...</p></div>`
+    : `
       ${aula.conteudo.map(p => `<p style="line-height:1.75;">${p}</p>`).join("")}
 
       ${aula.pontosChave ? `
@@ -404,16 +449,23 @@ function viewAula(idStr){
           <button class="btn btn-outline" onclick="navigate('mapeamentos')">Ver Catálogo de Cílios completo →</button>
         </div>
       ` : ""}
-      ${aula.hasCalculator ? `
-        <div style="margin-top:20px;">
-          <button class="btn btn-outline" onclick="navigate('mapeamentos')">Abrir Calculadora de Secagem de Cola →</button>
-        </div>
-      ` : ""}
+    `;
+
+  return `
+    <button class="btn btn-outline" style="margin-bottom:18px;" onclick="navigate('cursos')">← Voltar aos cursos</button>
+    <div class="eyebrow">${aula.modulo === "pago" ? "Formação Completa" : "Módulo Gratuito"} · Aula ${aula.id}</div>
+    <h1 class="font-display" style="font-size:1.9rem;margin:6px 0 4px;">${aula.titulo}</h1>
+    <p style="color:var(--cinza);">${aula.duracao} · +${aula.xp} XP ao concluir</p>
+    <div class="lash-divider"><div class="line"></div><span>✦</span><div class="line"></div></div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <p style="font-style:italic;color:var(--rosa-forte);margin-top:0;">${aula.resumo}</p>
+      ${corpoAula}
     </div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
       <div>${anterior ? `<button class="btn btn-outline" data-nav-aula="${anterior.id}">← Aula anterior</button>` : "<span></span>"}</div>
-      <button class="btn ${done ? 'btn-outline':'btn-gold'}" id="btn-concluir-aula" ${done ? "disabled":""}>
+      <button class="btn ${done ? 'btn-outline':'btn-gold'}" id="btn-concluir-aula" ${done || aula.modulo === "pago" ? "disabled":""}>
         ${done ? "Aula concluída ✓" : `Concluir aula (+${aula.xp} XP)`}
       </button>
       <div>${proxima ? `<button class="btn btn-primary" data-nav-aula="${proxima.id}" id="btn-proxima">Próxima aula →</button>` : "<span></span>"}</div>
@@ -423,6 +475,10 @@ function viewAula(idStr){
 
 function attachAulaEvents(idStr){
   const id = parseInt(idStr, 10);
+  const aulaAtual = COURSE_DATA.aulas.find(a=>a.id===id);
+  if(aulaAtual && aulaAtual.modulo === "pago" && state.pago){
+    carregarConteudoAulaPaga(id);
+  }
   const btnConcluir = document.getElementById("btn-concluir-aula");
   if(btnConcluir){
     btnConcluir.addEventListener("click", ()=>{
@@ -443,6 +499,52 @@ function attachAulaEvents(idStr){
       navigate(`aula/${targetId}`);
     });
   });
+}
+
+// Busca o conteúdo de uma aula paga no servidor (com o ID do pagamento).
+// O botão "Concluir aula" só é liberado depois que o conteúdo carrega.
+async function carregarConteudoAulaPaga(id){
+  const container = document.getElementById("conteudo-aula-paga");
+  const btnConcluir = document.getElementById("btn-concluir-aula");
+  if(!container) return;
+  const aula = COURSE_DATA.aulas.find(a=>a.id===id);
+  const paymentId = getPaymentId();
+  if(!paymentId){
+    container.innerHTML = `
+      <p>Não foi possível confirmar seu pagamento. Libere a Formação novamente para continuar.</p>
+      <button class="btn btn-gold" onclick="openUpsellModal()">Liberar Formação Completa — R$ 97,00</button>`;
+    return;
+  }
+  try{
+    const r = await fetch(`/api/aula?id=${id}&paymentId=${encodeURIComponent(paymentId)}`);
+    const dados = await r.json();
+    if(!r.ok || !dados.ok){
+      state.pago = false; clearPaymentId(); saveState();
+      container.innerHTML = `
+        <p>Seu pagamento não foi confirmado. Se você já pagou, aguarde a confirmação do Pix e recarregue a página.</p>
+        <button class="btn btn-gold" onclick="openUpsellModal()">Liberar Formação Completa — R$ 97,00</button>`;
+      return;
+    }
+    container.innerHTML = `
+      ${dados.conteudo.map(p => `<p style="line-height:1.75;">${escapeHtml(p)}</p>`).join("")}
+      ${dados.pontosChave ? `
+        <div style="background:var(--nude);border-radius:14px;padding:16px 18px;margin-top:18px;">
+          <strong>Pontos-chave</strong>
+          <ul style="margin:8px 0 0;padding-left:20px;">
+            ${dados.pontosChave.map(p=>`<li style="margin-bottom:4px;">${escapeHtml(p)}</li>`).join("")}
+          </ul>
+        </div>
+      ` : ""}
+      ${aula.hasCalculator ? `
+        <div style="margin-top:20px;">
+          <button class="btn btn-outline" onclick="navigate('mapeamentos')">Abrir Calculadora de Secagem de Cola →</button>
+        </div>
+      ` : ""}
+    `;
+    if(btnConcluir && !state.concluidas.includes(id)) btnConcluir.disabled = false;
+  }catch(e){
+    container.innerHTML = `<p style="color:var(--cinza);">Não foi possível carregar a aula agora. Verifique sua conexão e recarregue a página.</p>`;
+  }
 }
 
 /* ---------------- MAPEAMENTOS (Catálogo + Calculadora) ---------------- */
@@ -526,22 +628,18 @@ function calcularSecagem(umidade, temp){
   return { tempo: "1 a 1.5 segundo", mensagem: "Temperatura acima do ideal: fique atenta ao ressecamento precoce da cola no pote." };
 }
 
-/* ---------------- EXTRAS / BÔNUS (loja + carrinho) ---------------- */
+/* ---------------- EXTRAS (loja + carrinho) ---------------- */
 function viewExtras(){
   const cards = COURSE_DATA.extras.map(extra => {
     const owned = possuiExtra(extra.id);
-    const bonusAtivo = extraBonusAtivo(extra);
     const temConteudo = !!(extra.capitulos && extra.capitulos.length);
 
+    // Todos os extras são pagos separadamente — nenhum é bônus.
     let acaoHtml = "";
     if(owned){
       acaoHtml = temConteudo
         ? `<button class="btn btn-primary" data-abrir-extra="${extra.id}" style="width:100%;">Ler agora →</button>`
         : `<span style="color:var(--rosa-forte);font-weight:600;font-size:0.85rem;">✓ Adquirido — conteúdo em breve</span>`;
-    } else if(bonusAtivo){
-      acaoHtml = state.pago
-        ? `<button class="btn btn-gold" data-resgatar-bonus="${extra.id}" style="width:100%;">Resgatar bônus grátis 🎁</button>`
-        : `<button class="btn btn-gold" data-ver-formacao="1" style="width:100%;">Incluso grátis na Formação</button>`;
     } else {
       acaoHtml = `
         <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;cursor:pointer;">
@@ -551,9 +649,7 @@ function viewExtras(){
       `;
     }
 
-    const precoTag = (bonusAtivo && !owned)
-      ? `<span style="background:var(--dourado);color:var(--preto);font-size:0.72rem;font-weight:700;padding:3px 10px;border-radius:999px;display:inline-block;">🎁 BÔNUS até ${formatarDataCurta(extra.bonusGratisAte)}</span>`
-      : `<span class="font-display" style="font-size:1.3rem;color:var(--rosa-forte);">${formatarPreco(extra.precoAvulso)}</span>`;
+    const precoTag = `<span class="font-display" style="font-size:1.3rem;color:var(--rosa-forte);">${formatarPreco(extra.precoAvulso)}</span>`;
 
     return `
       <div class="card" style="display:flex;flex-direction:column;gap:10px;">
@@ -572,7 +668,7 @@ function viewExtras(){
   }, 0);
 
   return `
-    ${headerBlock("Loja da Academy", "Extras & Bônus", "Materiais complementares para acelerar seus resultados como Lash Designer.")}
+    ${headerBlock("Loja da Academy", "Extras", "Materiais complementares para acelerar seus resultados como Lash Designer.")}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;${carrinhoExtras.size ? "margin-bottom:90px;":""}">
       ${cards}
     </div>
@@ -595,20 +691,6 @@ function attachExtrasEvents(){
   });
   document.querySelectorAll("[data-abrir-extra]").forEach(btn=>{
     btn.addEventListener("click", ()=> navigate(`extra/${btn.dataset.abrirExtra}`));
-  });
-  document.querySelectorAll("[data-resgatar-bonus]").forEach(btn=>{
-    btn.addEventListener("click", ()=>{
-      const id = btn.dataset.resgatarBonus;
-      if(!state.extrasComprados.includes(id)){
-        state.extrasComprados.push(id);
-        saveState();
-        showToast("Bônus resgatado! Já está disponível para leitura.");
-        render();
-      }
-    });
-  });
-  document.querySelectorAll("[data-ver-formacao]").forEach(btn=>{
-    btn.addEventListener("click", ()=> openUpsellModal());
   });
   const btnFinalizar = document.getElementById("btn-finalizar-carrinho");
   if(btnFinalizar){
@@ -641,7 +723,7 @@ function viewExtraDetalhe(id){
 
   return `
     <button class="btn btn-outline" style="margin-bottom:18px;" onclick="navigate('extras')">← Voltar aos Extras</button>
-    ${headerBlock("E-book Bônus", extra.nome, extra.resumo)}
+    ${headerBlock("E-book", extra.nome, extra.resumo)}
     <div class="card" id="extra-print">
       ${extra.capitulos.map(cap => `
         <h3 class="font-display" style="margin:18px 0 8px;">${cap.titulo}</h3>
@@ -765,8 +847,8 @@ function renderCertificado(){
           ${qrDecorativoSVG(state.certificado.codigo)}
 
           <div style="text-align:center;">
-            <div style="font-family:'Playfair Display',serif;font-style:italic;font-size:1.1rem;border-bottom:1px solid var(--preto);padding:0 24px 4px;">Instrutora Lash Academy</div>
-            <div style="font-size:0.72rem;color:var(--cinza);margin-top:4px;">Assinatura da Instrutora</div>
+            <div style="font-family:'Playfair Display',serif;font-style:italic;font-size:1.1rem;border-bottom:1px solid var(--preto);padding:0 24px 4px;">Elite Digital IA</div>
+            <div style="font-size:0.72rem;color:var(--cinza);margin-top:4px;">Conteúdo criado e estruturado pela Elite Digital IA</div>
           </div>
         </div>
       </div>
@@ -839,21 +921,11 @@ function openCheckoutModal(opts){
   overlay.id = "checkout-overlay";
 
   let pollTimer = null;
-  let countdownTimer = null;
 
   const precoFormacao = COURSE_DATA.formacao.preco;
-  const precoOriginalFormacao = COURSE_DATA.formacao.precoOriginal;
-  const promoDeadline = COURSE_DATA.formacao.promocaoValidaAte
-    ? new Date(COURSE_DATA.formacao.promocaoValidaAte)
-    : null;
 
-  function bonusAutomaticoIds(){
-    if(!incluirFormacao) return [];
-    return COURSE_DATA.extras.filter(e => extraBonusAtivo(e) && !possuiExtra(e.id)).map(e => e.id);
-  }
   function extrasCompraveis(){
-    const bonusIds = bonusAutomaticoIds();
-    return COURSE_DATA.extras.filter(e => !possuiExtra(e.id) && !bonusIds.includes(e.id));
+    return COURSE_DATA.extras.filter(e => !possuiExtra(e.id));
   }
   function calcularTotal(){
     let total = incluirFormacao ? precoFormacao : 0;
@@ -865,51 +937,14 @@ function openCheckoutModal(opts){
   }
 
   function stopPolling(){ if(pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
-  function stopCountdown(){ if(countdownTimer){ clearInterval(countdownTimer); countdownTimer = null; } }
-  function fechar(){ stopPolling(); stopCountdown(); overlay.remove(); }
-
-  function formatarContagem(diffMs){
-    if(diffMs <= 0) return null;
-    const totalSeg = Math.floor(diffMs / 1000);
-    const dias = Math.floor(totalSeg / 86400);
-    const horas = Math.floor((totalSeg % 86400) / 3600);
-    const min = Math.floor((totalSeg % 3600) / 60);
-    const seg = totalSeg % 60;
-    const pad = n => String(n).padStart(2, "0");
-    return dias > 0
-      ? `${dias}d ${pad(horas)}h ${pad(min)}m`
-      : `${pad(horas)}h ${pad(min)}m ${pad(seg)}s`;
-  }
-
-  function iniciarContagem(){
-    if(!promoDeadline) return;
-    const tick = () => {
-      const diff = promoDeadline.getTime() - Date.now();
-      const texto = formatarContagem(diff);
-      const alvo = overlay.querySelector("#contagem-promo");
-      if(!alvo) { stopCountdown(); return; }
-      if(!texto){
-        alvo.textContent = "Condição promocional encerrada";
-        stopCountdown();
-        return;
-      }
-      alvo.textContent = `Condição especial expira em ${texto}`;
-    };
-    tick();
-    countdownTimer = setInterval(tick, 1000);
-  }
+  function fechar(){ stopPolling(); overlay.remove(); }
 
   function paintIntro(){
-    stopCountdown();
     const nomeAtual = (state.perfil.nome && state.perfil.nome !== "Sua Aluna") ? state.perfil.nome : "";
-    const bonusIds = bonusAutomaticoIds();
-    const bonusExtras = COURSE_DATA.extras.filter(e => bonusIds.includes(e.id));
     const compraveis = extrasCompraveis();
     const total = calcularTotal();
     const totalFormatado = formatarPreco(total);
     const precoFormacaoFormatado = formatarPreco(precoFormacao);
-    const precoOriginalFormatado = precoOriginalFormacao ? formatarPreco(precoOriginalFormacao) : null;
-    const desconto = precoOriginalFormacao ? Math.round((1 - precoFormacao / precoOriginalFormacao) * 100) : 0;
 
     overlay.innerHTML = `
       <div class="modal-box" style="max-width:480px;max-height:88vh;overflow:auto;">
@@ -931,19 +966,10 @@ function openCheckoutModal(opts){
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
               <span>${COURSE_DATA.formacao.descricao}</span>
               <span style="text-align:right;white-space:nowrap;">
-                ${precoOriginalFormatado ? `<span style="font-size:0.8rem;color:var(--cinza);text-decoration:line-through;margin-right:6px;">${precoOriginalFormatado}</span>` : ""}
                 <strong>${precoFormacaoFormatado}</strong>
               </span>
             </div>
-            ${desconto > 0 ? `<div style="margin-top:6px;"><span style="background:var(--rosa-forte);color:var(--branco);font-size:0.72rem;font-weight:700;padding:3px 10px;border-radius:999px;">-${desconto}% hoje</span></div>` : ""}
           ` : ""}
-
-          ${bonusExtras.map(e => `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(34,28,26,0.15);">
-              <span>🎁 ${e.nome} <span style="color:var(--rosa-forte);font-size:0.76rem;">(bônus grátis)</span></span>
-              <strong style="color:var(--rosa-forte);white-space:nowrap;">Grátis</strong>
-            </div>
-          `).join("")}
 
           ${compraveis.map(e => `
             <label style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(34,28,26,0.15);cursor:pointer;">
@@ -960,7 +986,6 @@ function openCheckoutModal(opts){
             <span class="font-display" style="font-size:1.7rem;color:var(--rosa-forte);">${totalFormatado}</span>
           </div>
           <div style="font-size:0.78rem;color:var(--cinza);margin-top:4px;">pagamento único via Pix · acesso liberado na hora</div>
-          ${incluirFormacao && promoDeadline ? `<div id="contagem-promo" style="font-size:0.82rem;color:var(--rosa-forte);font-weight:600;margin-top:8px;">calculando...</div>` : ""}
         </div>
 
         <label style="font-size:0.85rem;font-weight:600;display:block;margin-bottom:6px;">
@@ -974,7 +999,7 @@ function openCheckoutModal(opts){
           Pagar ${totalFormatado} com Pix →
         </button>
         <p style="font-size:0.72rem;color:var(--cinza);margin-top:10px;text-align:center;">
-          ${incluirFormacao ? "Sua vaga na condição promocional fica reservada só para hoje." : "Seu acesso é liberado automaticamente após a confirmação do Pix."}
+          Seu acesso é liberado automaticamente após a confirmação do Pix.
         </p>
       </div>
     `;
@@ -1000,11 +1025,9 @@ function openCheckoutModal(opts){
       saveState();
       gerarPix();
     });
-    if(incluirFormacao) iniciarContagem();
   }
 
   function paintCarregando(){
-    stopCountdown();
     overlay.innerHTML = `
       <div class="modal-box" style="text-align:center;">
         <button class="modal-close" aria-label="Fechar">✕</button>
@@ -1071,10 +1094,12 @@ function openCheckoutModal(opts){
           stopPolling();
           if(incluirFormacao){
             state.pago = true;
+            // Guarda o comprovante (ID do pagamento) para verificar o acesso
+            // no servidor nas próximas visitas.
+            setPaymentId(pix.id);
             unlockBadge("desbloqueou_formacao");
           }
-          const bonusIds = bonusAutomaticoIds();
-          const idsLiberados = [...new Set([...bonusIds, ...selecaoExtras])];
+          const idsLiberados = [...selecaoExtras];
           idsLiberados.forEach(id=>{
             if(!state.extrasComprados.includes(id)) state.extrasComprados.push(id);
           });
@@ -1109,7 +1134,6 @@ function openCheckoutModal(opts){
     const total = calcularTotal();
     const itens = [
       ...(incluirFormacao ? ["formacao"] : []),
-      ...bonusAutomaticoIds(),
       ...[...selecaoExtras]
     ];
     try{
@@ -1141,8 +1165,27 @@ function openUpsellModal(){
 }
 
 /* ---------------- MODAL: Quiz ---------------- */
-function openQuizModal(moduloKey){
-  const quiz = COURSE_DATA.quizzes[moduloKey];
+// Quiz da Formação: as perguntas vêm do servidor após verificação do
+// pagamento (não estão mais em js/data.js). O quiz gratuito usa data.js.
+async function openQuizModal(moduloKey){
+  let quiz = COURSE_DATA.quizzes[moduloKey];
+  if(moduloKey === "pago"){
+    const paymentId = getPaymentId();
+    if(!paymentId || !state.pago){ openUpsellModal(); return; }
+    try{
+      const r = await fetch(`/api/aula?quiz=pago&paymentId=${encodeURIComponent(paymentId)}`);
+      const dados = await r.json();
+      if(!r.ok || !dados.ok){
+        state.pago = false; clearPaymentId(); saveState();
+        openUpsellModal();
+        return;
+      }
+      quiz = dados.quiz;
+    }catch(e){
+      showToast("Não foi possível carregar o quiz agora. Tente novamente.");
+      return;
+    }
+  }
   let respostas = new Array(quiz.perguntas.length).fill(null);
   let corrigido = false;
 

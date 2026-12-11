@@ -15,3 +15,13 @@
   from = "/api/status-pagamento"
   to = "/.netlify/functions/check-pix"
   status = 200
+
+[[redirects]]
+  from = "/api/verificar-acesso"
+  to = "/.netlify/functions/verify-access"
+  status = 200
+
+[[redirects]]
+  from = "/api/aula"
+  to = "/.netlify/functions/get-aula"
+  status = 200

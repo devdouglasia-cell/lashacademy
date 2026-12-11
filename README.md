@@ -17,7 +17,9 @@ lashacademy/
 ├── netlify/
 │   └── functions/
 │       ├── create-pix.js              → cria a cobrança Pix no Mercado Pago
-│       └── check-pix.js               → consulta se o pagamento já foi aprovado
+│       ├── check-pix.js               → consulta se o pagamento já foi aprovado
+│       ├── verify-access.js           → verifica se um pagamento aprovado é da Formação (R$ 97+)
+│       └── get-aula.js                → serve o conteúdo das aulas pagas e do quiz final após verificação
 └── README.md
 ```
 
@@ -65,12 +67,22 @@ Use o **Access Token de teste** (`TEST-...`) na variável `MP_ACCESS_TOKEN` e um
 ## Alterando o preço
 
 O valor cobrado é definido em **dois lugares que precisam ficar iguais**:
-- `netlify/functions/create-pix.js` → constante `PRECO_FORMACAO_COMPLETA` (este é o valor que é realmente cobrado — o servidor nunca confia em um valor vindo do navegador, por segurança).
+- `netlify/functions/create-pix.js` → tabela `PRECOS` (`PRECOS.formacao.preco` — este é o valor que é realmente cobrado; o servidor nunca confia em um valor vindo do navegador, por segurança).
 - `js/data.js` → `COURSE_DATA.formacao.preco` (este é só o valor exibido na tela para a aluna).
+
+Preço atual da Formação Completa: **R$ 97,00 fixo, sem preço-âncora e sem promoção** (decisão de 11/12/2026). Não existe preço "de → por" nem contador de urgência no site.
 
 ## Como editar o conteúdo pedagógico
 
 Todo o conteúdo (aulas, textos, quizzes, catálogo de cílios, níveis e medalhas) está em `js/data.js`, em formato de objeto JavaScript. Basta editar esse arquivo — nenhuma outra parte do código precisa mudar.
+
+**Exceção — conteúdo pago:** o texto das aulas pagas (4 a 8) e do quiz final NÃO está em `js/data.js` — ele vive em `netlify/functions/get-aula.js`, que só o entrega após verificar o pagamento no Mercado Pago. Ao editar uma aula paga ou o quiz final, atualize o conteúdo em `get-aula.js` (o conteúdo gratuito continua só em `js/data.js`).
+
+## Acesso às aulas pagas (paywall intermediário)
+
+O acesso à Formação é comprovado pelo **ID do pagamento** no Mercado Pago, guardado no navegador da aluna após a aprovação do Pix. Ao abrir uma aula paga, o site chama `/api/aula`, que confirma no Mercado Pago se o pagamento está aprovado, vale R$ 97 ou mais e refere-se à Formação — só então o conteúdo é servido. Ao recarregar a página, o acesso é revalidado por `/api/verificar-acesso`.
+
+**Limites honestos:** o ID do pagamento pode ser compartilhado entre pessoas e não há identidade da aluna (sem cadastro/login). Isso é uma melhoria intermediária — o travamento real, com cadastro de alunas, fica para a Fase 2.
 
 ## Progresso do aluno
 

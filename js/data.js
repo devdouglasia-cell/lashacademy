@@ -7,28 +7,21 @@ const COURSE_DATA = {
 
   // Preço da Formação Profissional Completa (usado na cobrança Pix)
   //
-  // IMPORTANTE — HONESTIDADE COM A ALUNA:
-  // "precoOriginal" só deve ser um valor que você realmente já cobrou (ou vai
-  // cobrar) por este curso depois da promoção. Não use um número inflado só
-  // para simular desconto — isso é propaganda enganosa (Código de Defesa do
-  // Consumidor). "promocaoValidaAte" deve ser uma data real: quando ela
-  // passar, volte o "preco" para o valor cheio (ou defina uma nova promoção
-  // real com nova data). O código não faz isso sozinho — é você quem honra o prazo.
+  // PREÇO FIXO: R$ 97,00 — sem preço-âncora ("de R$ X"), sem promoção e sem
+  // contador de urgência. Decisão do Douglas (11/12/2026): nada de desconto
+  // simulado — isso é propaganda enganosa (Código de Defesa do Consumidor).
+  // Se um dia houver uma condição diferente, ela precisa ser real, e o valor
+  // exibido aqui precisa ser o valor de fato cobrado.
   formacao: {
     preco: 97.00,
-    precoOriginal: 348.99,
-    promocaoValidaAte: "2026-08-15T23:59:59-03:00",
     descricao: "Formação Profissional Completa em Lash Designer"
   },
 
-  // Extras / Bônus — produtos avulsos oferecidos como "serviços extras"
+  // Extras — produtos avulsos vendidos separadamente na loja de Extras.
   //
-  // REGRA DE HONESTIDADE (mesma lógica do preço da Formação):
-  // "bonusGratisAte" só pode ser uma data real. Enquanto ela não passar, o
-  // item é entregue de graça para quem compra a Formação Completa. Depois
-  // dela, o item deixa de ser bônus automático e passa a ser vendido
-  // separadamente, como card avulso na loja de Extras — igual aos demais.
-  // Isso é o que torna a urgência real, e não só uma contagem decorativa.
+  // REGRA: nenhum extra é bônus. Os 4 itens são pagos separadamente
+  // (R$ 47 / R$ 37 / R$ 27 / R$ 37) — nada é entregue de graça junto com a
+  // Formação Completa. Decisão registrada em 11/12/2026.
   extras: [
     {
       id: "precificacao",
@@ -36,7 +29,6 @@ const COURSE_DATA = {
       tipo: "ebook",
       resumo: "O passo a passo para calcular seu preço de verdade — sem chutar, sem copiar concorrência e sem trabalhar de graça.",
       precoAvulso: 47.00,
-      bonusGratisAte: "2026-08-15T23:59:59-03:00", // mesma data da promoção da Formação
       capitulos: [
         {
           titulo: "1. Por que copiar o preço da concorrência quebra seu negócio",
@@ -99,7 +91,6 @@ const COURSE_DATA = {
       tipo: "ebook",
       resumo: "Banco de legendas testadas para post de antes/depois, captação de clientes e datas comemorativas — copia e cola.",
       precoAvulso: 37.00,
-      bonusGratisAte: null,
       capitulos: [
         {
           titulo: "Antes e Depois (10 legendas)",
@@ -190,7 +181,6 @@ const COURSE_DATA = {
       tipo: "pdf",
       resumo: "Ficha de anamnese pronta e checklist de biossegurança para usar no primeiro atendimento de cada cliente nova.",
       precoAvulso: 27.00,
-      bonusGratisAte: null,
       capitulos: [
         {
           titulo: "Checklist de Biossegurança — Antes do Atendimento",
@@ -250,7 +240,6 @@ const COURSE_DATA = {
       tipo: "ebook",
       resumo: "Roteiro de conversa para responder objeções de preço e fechar o primeiro agendamento com clientes vindas do Instagram.",
       precoAvulso: 37.00,
-      bonusGratisAte: null,
       capitulos: [
         {
           titulo: "1. Como abrir a conversa no Direct ou WhatsApp",
@@ -362,17 +351,6 @@ const COURSE_DATA = {
       xp: 50,
       hasCalculator: true,
       resumo: "Entenda o cianoacrilato, como temperatura e umidade afetam a secagem e como calcular o tempo ideal de acoplagem para reter a extensão por até 30 dias.",
-      conteudo: [
-        "A cola de cílios é majoritariamente composta por cianoacrilato, uma substância que cura (seca) através da reação com a umidade do ar — não com o oxigênio. É por isso que ambientes muito secos atrasam a secagem e ambientes muito úmidos aceleram (às vezes rápido demais).",
-        "A faixa ideal de trabalho fica entre 40% e 60% de umidade relativa e 20°C a 24°C de temperatura. Fora dessa faixa, a cola pode 'flowerar' (esbranquiçar), secar por fora e ficar mole por dentro, ou secar rápido demais e grudar nos dedos e pinças.",
-        "A 'acoplagem perfeita' é o momento em que o fio da extensão é posicionado sobre o fio natural, envolto por uma fina camada de cola, sem tocar a pele, com 1 a 2mm de distância da raiz — isso garante conforto e evita a queda prematura por peso mal distribuído.",
-        "Use a Calculadora de Secagem de Cola (na aba Mapeamentos) sempre que mudar de ambiente de trabalho ou clima — ela sugere o tempo estimado de cura com base na umidade e temperatura informadas."
-      ],
-      pontosChave: [
-        "Cianoacrilato cura com umidade do ar, não com oxigênio",
-        "Faixa ideal: 40–60% de umidade e 20–24°C",
-        "Distância ideal da raiz: 1 a 2mm"
-      ]
     },
     {
       id: 5,
@@ -381,18 +359,6 @@ const COURSE_DATA = {
       duracao: "35 min",
       xp: 50,
       resumo: "Aprenda a desenhar os efeitos Gatinho, Boneca, Esquilo e Natural com base no formato do olho de cada cliente.",
-      conteudo: [
-        "O mapeamento é o planejamento de comprimentos e curvaturas antes da aplicação — é ele que garante um resultado harmônico e não apenas 'colar fios aleatoriamente'.",
-        "Efeito Gatinho: comprimentos crescentes do canto interno até o canto externo, alongando o olhar — ótimo para olhos redondos ou próximos.",
-        "Efeito Boneca (Doll Eye): comprimentos maiores no centro do olho, arredondando o olhar — ideal para olhos amendoados que já são alongados naturalmente.",
-        "Efeito Esquilo: o oposto do gatinho — maior comprimento no canto interno, dando um ar mais jovem e aberto — funciona bem em olhos monolídeos ou orientais.",
-        "Efeito Natural: segue exatamente a curva do olho da cliente, sem exagero de comprimento, indicado para quem busca discrição ou para clientes de peles e fios sensíveis."
-      ],
-      pontosChave: [
-        "Mapeamento é planejamento, não improviso",
-        "O formato do olho define qual efeito favorece mais",
-        "Cada efeito muda o ponto de maior comprimento na linha ciliar"
-      ]
     },
     {
       id: 6,
@@ -401,17 +367,6 @@ const COURSE_DATA = {
       duracao: "40 min",
       xp: 50,
       resumo: "Técnica de isolamento fio a fio sem desconforto para a cliente e o passo a passo completo de aplicação em modelo viva.",
-      conteudo: [
-        "Isolamento é separar um único fio natural dos vizinhos antes de colar a extensão — feito errado, gruda fios entre si (efeito 'teia') e machuca ao puxar durante a manutenção.",
-        "Segure a pinça de isolamento em um ângulo de 45°, deslize por baixo do fio a ser isolado com movimento único e firme, sem 'serrar' a pele, o que causa desconforto e vermelhidão.",
-        "Passo a passo da aplicação: 1) higienização e protetor de pálpebra inferior, 2) pentear os fios naturais, 3) isolar, 4) mergulhar a extensão na cola (gota do tamanho de uma cabeça de alfinete), 5) posicionar a 1–2mm da raiz, 6) segurar 1–2 segundos até fixar, 7) repetir fio a fio da região interna para a externa.",
-        "Trabalhe sempre por regiões (interna, central, externa) e não fio a fio aleatório — isso mantém a simetria e evita retrabalho no fechamento do mapeamento."
-      ],
-      pontosChave: [
-        "Isolamento correto evita fios colados entre si e dor na manutenção",
-        "Distância ideal da raiz: 1 a 2mm",
-        "Trabalhar por regiões garante simetria"
-      ]
     },
     {
       id: 7,
@@ -420,17 +375,6 @@ const COURSE_DATA = {
       duracao: "28 min",
       xp: 50,
       resumo: "Como fazer manutenções que preservam a saúde do fio natural, remoção segura com removedor em gel/creme e os segredos para 30 dias de retenção.",
-      conteudo: [
-        "A manutenção ideal acontece a cada 15–21 dias, retirando fios soltos ou mal posicionados e reaplicando apenas onde necessário — nunca 'por cima' de extensões antigas, o que sobrecarrega o fio natural.",
-        "Remoção segura usa removedor em gel ou creme (nunca líquido puro escorrendo perto do olho), aplicado com microbrush, com tempo de pausa de 2–3 minutos antes de deslizar suavemente com a pinça — jamais arrancar a seco.",
-        "Os segredos de retenção de 30 dias envolvem três pilares: cola de qualidade dentro da validade e armazenada corretamente (geladeira ou pote hermético), ambiente de trabalho na faixa ideal de umidade/temperatura, e orientação correta à cliente sobre cuidados em casa (evitar água nas primeiras 24h, não usar óleo na região, escovar diariamente).",
-        "Ensine a cliente a dormir de barriga para cima ou de lado sem esmagar o olho — o atrito do travesseiro é uma das maiores causas de queda precoce."
-      ],
-      pontosChave: [
-        "Manutenção ideal: a cada 15–21 dias",
-        "Removedor em gel/creme, nunca arrancar a seco",
-        "Orientação de cuidados em casa impacta diretamente a retenção"
-      ]
     },
     {
       id: 8,
@@ -439,17 +383,6 @@ const COURSE_DATA = {
       duracao: "32 min",
       xp: 50,
       resumo: "Como precificar seu trabalho de forma sustentável, fotografar resultados que vendem no Instagram e captar clientes de forma consistente.",
-      conteudo: [
-        "Precificar não é 'copiar o preço da concorrência': calcule custo de material por atendimento, tempo investido, aluguel/espaço e a margem de lucro desejada antes de definir sua tabela de preços.",
-        "Para fotos de alto impacto: luz natural indireta (nunca flash direto, que estoura o brilho da cola), fundo neutro, foco no olho fechado e depois aberto, e sempre peça autorização de uso de imagem para a cliente.",
-        "Estratégias de captação: portfólio consistente no Instagram/TikTok, parcerias com micro-influenciadoras locais, programa de indicação com desconto na manutenção, e um perfil no Google Meu Negócio para aparecer em buscas locais.",
-        "Ao concluir esta aula você já reúne toda a base técnica e de negócio para atuar como Master Lash Designer — falta apenas emitir seu certificado na aba Perfil."
-      ],
-      pontosChave: [
-        "Preço deve cobrir custo + tempo + margem, não só copiar concorrência",
-        "Luz natural indireta é a chave para fotos que vendem",
-        "Programa de indicação é uma das formas mais baratas de captar clientes"
-      ]
     }
   ],
 
@@ -475,36 +408,6 @@ const COURSE_DATA = {
         }
       ]
     },
-    pago: {
-      titulo: "Quiz — Formação Profissional Completa",
-      perguntas: [
-        {
-          pergunta: "A cola de cílios (cianoacrilato) cura principalmente através de:",
-          opcoes: ["Contato com oxigênio", "Umidade do ar", "Calor direto", "Luz UV"],
-          correta: 1
-        },
-        {
-          pergunta: "Qual a distância ideal entre a extensão e a raiz do fio natural?",
-          opcoes: ["Encostando na pele", "1 a 2mm", "5mm", "1cm"],
-          correta: 1
-        },
-        {
-          pergunta: "O efeito Gatinho é indicado principalmente para:",
-          opcoes: ["Olhos redondos ou próximos", "Olhos já bem alongados", "Apenas peles oleosas", "Somente clientes iniciantes"],
-          correta: 0
-        },
-        {
-          pergunta: "Qual a periodicidade ideal de manutenção?",
-          opcoes: ["A cada 2 meses", "A cada 15–21 dias", "Somente quando cair tudo", "A cada 3 dias"],
-          correta: 1
-        },
-        {
-          pergunta: "Na remoção da extensão, o correto é:",
-          opcoes: ["Arrancar a seco com a pinça", "Usar removedor em gel/creme com pausa antes de deslizar", "Puxar rapidamente para não doer", "Usar acetona pura direto na pálpebra"],
-          correta: 1
-        }
-      ]
-    }
   },
 
   // Catálogo de Cílios — usado na aula 3 e na aba Mapeamentos

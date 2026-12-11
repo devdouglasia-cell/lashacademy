@@ -18,16 +18,17 @@
 // Netlify (Site settings → Environment variables).
 
 // Tabela de preços — espelha js/data.js. Mantenha os dois arquivos sincronizados.
+// Nenhum item é bônus: todos os extras são pagos separadamente.
 const PRECOS = {
   formacao: {
     preco: 97.00,
     descricao: "Formação Profissional Completa"
   },
   extras: {
-    "precificacao": { preco: 47.00, bonusGratisAte: "2026-08-15T23:59:59-03:00", descricao: "E-book: Precificação Lash" },
-    "legendas-instagram": { preco: 37.00, bonusGratisAte: null, descricao: "E-book: 50 Legendas para Instagram" },
-    "biosseguranca-anamnese": { preco: 27.00, bonusGratisAte: null, descricao: "Checklist de Biossegurança + Ficha de Anamnese" },
-    "script-vendas": { preco: 37.00, bonusGratisAte: null, descricao: "E-book: Script de Vendas" }
+    "precificacao": { preco: 47.00, descricao: "E-book: Precificação Lash" },
+    "legendas-instagram": { preco: 37.00, descricao: "E-book: 50 Legendas para Instagram" },
+    "biosseguranca-anamnese": { preco: 27.00, descricao: "Checklist de Biossegurança + Ficha de Anamnese" },
+    "script-vendas": { preco: 37.00, descricao: "E-book: Script de Vendas" }
   }
 };
 
@@ -38,10 +39,12 @@ function calcularCobranca(itens) {
   const incluiFormacao = lista.includes("formacao");
   let total = 0;
   const descricoes = [];
+  const itensValidos = [];
 
   if (incluiFormacao) {
     total += PRECOS.formacao.preco;
     descricoes.push(PRECOS.formacao.descricao);
+    itensValidos.push("formacao");
   }
 
   lista.forEach((id) => {
@@ -49,20 +52,15 @@ function calcularCobranca(itens) {
     const extra = PRECOS.extras[id];
     if (!extra) return; // ignora ids desconhecidos — nunca confia em item não catalogado
 
-    const bonusAtivo = extra.bonusGratisAte && new Date(extra.bonusGratisAte).getTime() > Date.now();
-    // Bônus grátis só é válido se a Formação estiver sendo comprada junto E o prazo do bônus ainda não passou.
-    if (bonusAtivo && incluiFormacao) {
-      descricoes.push(`${extra.descricao} (bônus grátis)`);
-      return; // não soma valor
-    }
-
     total += extra.preco;
     descricoes.push(extra.descricao);
+    itensValidos.push(id);
   });
 
   return {
     total: Math.round(total * 100) / 100,
-    descricao: descricoes.length ? descricoes.join(" + ") : "Lash Academy"
+    descricao: descricoes.length ? descricoes.join(" + ") : "Lash Academy",
+    itensValidos
   };
 }
 
@@ -85,7 +83,7 @@ exports.handler = async (event) => {
   const nomePagador = (payload.nome || "Aluna Lash Academy").toString().slice(0, 60);
   const idempotencyKey = `lashacademy-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  const { total, descricao } = calcularCobranca(payload.itens);
+  const { total, descricao, itensValidos } = calcularCobranca(payload.itens);
 
   if (total <= 0) {
     return {
@@ -105,6 +103,10 @@ exports.handler = async (event) => {
       body: JSON.stringify({
         transaction_amount: total,
         description: `${descricao} - Lash Academy`,
+        // Marca a compra com os itens validados (ex: "lashacademy:formacao").
+        // É assim que verify-access.js confirma depois que o pagamento
+        // aprovado refere-se à Formação Profissional Completa.
+        external_reference: `lashacademy:${itensValidos.join("+")}`,
         payment_method_id: "pix",
         payer: {
           email: "aluna@lashacademy.com.br",
