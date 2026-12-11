@@ -12,12 +12,19 @@ const ICONS = {
   extras: `<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M20.5 12.5 12.5 20.5a1.5 1.5 0 0 1-2.12 0L3.5 13.62a1.5 1.5 0 0 1 0-2.12L11.5 3.5H18a2.5 2.5 0 0 1 2.5 2.5v6.5Z"/><circle cx="15.5" cy="8.5" r="1.4"/></svg>`,
   conquistas: `<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path stroke-linecap="round" d="M17 5h2.5a2.5 2.5 0 0 1-2.5 4.5M7 5H4.5A2.5 2.5 0 0 0 7 9.5"/></svg>`,
   perfil: `<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.4"/><path stroke-linecap="round" d="M5 20c1-3.6 4-5.6 7-5.6s6 2 7 5.6"/></svg>`,
+  vendas: `<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l2.2 5.2L20 9.3l-4 4.2 1.2 5.9L12 16.7 6.8 19.4 8 13.5 4 9.3l5.8-1.1L12 3Z"/></svg>`,
+  sobre: `<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5"/><circle cx="12" cy="7.6" r="0.6" fill="currentColor"/></svg>`,
+  garantia: `<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3Z"/><path stroke-linecap="round" stroke-linejoin="round" d="m9 12 2 2 4-4.5"/></svg>`,
 };
 
 /* ---------------- Estado ---------------- */
 function defaultState(){
   return {
-    perfil: { nome: "Sua Aluna" },
+    // perfil.nome: nome de exibição (editável na aba Perfil).
+    // perfil.nomeCadastro / perfil.email: dados do cadastro feito no
+    // checkout e confirmados no servidor (registro do pagamento no
+    // Mercado Pago). O certificado usa o nome do cadastro quando existe.
+    perfil: { nome: "Sua Aluna", email: "", nomeCadastro: "" },
     xp: 0,
     concluidas: [],
     quizzesAprovados: [],
@@ -52,6 +59,9 @@ function clearPaymentId(){
 // Confere no servidor se o pagamento guardado ainda é uma compra aprovada
 // da Formação. Sem comprovante, o acesso pago é desativado (até hoje não
 // há alunas pagantes, então ninguém perde acesso real com isso).
+// Aproveita a mesma resposta para sincronizar o cadastro: o servidor
+// devolve o nome e o e-mail registrados no pagamento (metadata do Mercado
+// Pago), que passam a valer no perfil e no certificado.
 async function verificarAcessoSalvo(){
   const paymentId = getPaymentId();
   if(!paymentId){
@@ -67,11 +77,23 @@ async function verificarAcessoSalvo(){
     const dados = await r.json();
     const ok = r.ok && dados.ok === true;
     if(state.pago !== ok){ state.pago = ok; saveState(); }
-    if(!ok) clearPaymentId();
+    if(!ok){ clearPaymentId(); return; }
+    let mudou = false;
+    if(dados.nome && state.perfil.nomeCadastro !== dados.nome){ state.perfil.nomeCadastro = dados.nome; mudou = true; }
+    if(dados.email && state.perfil.email !== dados.email){ state.perfil.email = dados.email; mudou = true; }
+    // Se a aluna ainda não tem nome de exibição próprio, usa o do cadastro.
+    if(dados.nome && state.perfil.nome === "Sua Aluna"){ state.perfil.nome = dados.nome; mudou = true; }
+    if(mudou) saveState();
   }catch(e){
     // Falha de rede: mantém o estado local. O conteúdo pago é verificado
     // de novo no servidor ao abrir cada aula.
   }
+}
+
+// Revalida o acesso e sincroniza o cadastro — usada logo após a aprovação
+// do Pix, quando o pagamento acabou de ser criado com nome e e-mail.
+function sincronizarCadastro(){
+  verificarAcessoSalvo().then(()=>{ render(); });
 }
 
 // Seleção temporária de extras na loja (carrinho da página "Extras") — não persiste entre sessões
@@ -157,7 +179,10 @@ function showToast(msg){
 
 /* ---------------- Roteador ---------------- */
 function currentRoute(){
-  const hash = location.hash.replace("#/", "") || "dashboard";
+  // Entrada: visitante sem acesso pago cai na página de vendas; aluna com
+  // acesso pago vai direto ao painel. Quem já está navegando (hash presente)
+  // não é redirecionada — a página de vendas é só a porta de entrada.
+  const hash = location.hash.replace("#/", "") || (state.pago ? "dashboard" : "vendas");
   const [page, param] = hash.split("/");
   return { page, param };
 }
@@ -165,6 +190,7 @@ function currentRoute(){
 window.addEventListener("hashchange", render);
 window.addEventListener("DOMContentLoaded", () => {
   buildSidebar();
+  renderFooter();
   render();
   // Revalida o acesso pago no servidor; se mudar, redesenha a tela.
   verificarAcessoSalvo().then(()=>{ render(); });
@@ -176,12 +202,15 @@ function navigate(route){
 
 function buildSidebar(){
   const items = [
+    { key: "vendas", label: "Apresentação", icon: ICONS.vendas },
     { key: "dashboard", label: "Dashboard", icon: ICONS.dashboard },
     { key: "cursos", label: "Cursos / Módulos", icon: ICONS.cursos },
     { key: "mapeamentos", label: "Mapeamentos", icon: ICONS.mapa },
     { key: "extras", label: "Extras", icon: ICONS.extras },
     { key: "conquistas", label: "Minhas Conquistas", icon: ICONS.conquistas },
     { key: "perfil", label: "Perfil / Certificado", icon: ICONS.perfil },
+    { key: "sobre", label: "Sobre", icon: ICONS.sobre },
+    { key: "garantia", label: "Garantia & Termos", icon: ICONS.garantia },
   ];
   const nav = document.getElementById("sidebar-nav");
   nav.innerHTML = items.map(it => `
@@ -210,6 +239,9 @@ function render(){
   highlightSidebar(page);
   const root = document.getElementById("app-root");
   switch(page){
+    case "vendas": root.innerHTML = viewVendas(); attachVendasEvents(); break;
+    case "sobre": root.innerHTML = viewSobre(); break;
+    case "garantia": root.innerHTML = viewGarantia(); break;
     case "cursos": root.innerHTML = viewCursos(); attachCursosEvents(); break;
     case "aula": root.innerHTML = viewAula(param); attachAulaEvents(param); break;
     case "mapeamentos": root.innerHTML = viewMapeamentos(); attachMapeamentosEvents(); break;
@@ -250,6 +282,257 @@ function headerBlock(eyebrow, titulo, sub){
   `;
 }
 
+/* ---------------- VENDAS (porta de entrada) ----------------
+   A visitante sem acesso pago cai aqui: o que é o curso, para quem é,
+   o que ela aprende, preço, garantia e CTA. Sem depoimentos, sem números
+   de alunas e sem instrutora inventada — só o que é verdade hoje. */
+function viewVendas(){
+  const gratis = COURSE_DATA.aulas.filter(a => a.modulo === "gratis");
+  const pagas = COURSE_DATA.aulas.filter(a => a.modulo === "pago");
+  const preco = formatarPreco(COURSE_DATA.formacao.preco);
+
+  function linhaAula(a, tag){
+    return `
+      <div class="lesson-row" style="cursor:default;">
+        <div class="lesson-badge-num">${a.id}</div>
+        <div style="flex:1;">
+          <div style="font-weight:600;">${a.titulo}</div>
+          <div style="font-size:0.8rem;color:var(--cinza);">${a.duracao} · ${tag}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    ${headerBlock("Formação Profissional em Lash Designer", "Aprenda extensão de cílios do zero ao atendimento profissional", "Formação online, no seu ritmo, com certificado de 40 horas. Comece pelo módulo gratuito e decida com calma.")}
+
+    <div class="card" style="margin-bottom:22px;text-align:center;padding:32px 26px;">
+      <div class="eyebrow">Formação Profissional Completa</div>
+      <div class="font-display" style="font-size:2.6rem;margin:10px 0 2px;">${preco}</div>
+      <div style="color:var(--cinza);font-size:0.9rem;">pagamento único via Pix · garantia de 7 dias · acesso vitalício</div>
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px;">
+        ${state.pago
+          ? `<button class="btn btn-gold" data-goto="dashboard">Você já tem acesso — ir ao painel →</button>`
+          : `<button class="btn btn-gold" id="btn-comprar-vendas">Quero a Formação Completa — ${preco}</button>`}
+        <button class="btn btn-outline" data-goto="cursos">Ver o módulo gratuito</button>
+      </div>
+      <p style="font-size:0.8rem;color:var(--cinza);margin:14px 0 0;">Sem mensalidade. O acesso é liberado automaticamente após a confirmação do Pix.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <div class="eyebrow">O que é</div>
+      <h3 class="font-display" style="margin:6px 0 10px;">Uma formação completa para quem quer viver de lash design</h3>
+      <p style="line-height:1.75;">A Lash Academy é uma formação online em extensão de cílios: você aprende a teoria, a técnica e a parte de negócio — precificação, foto e captação de clientes — no seu ritmo, pelo celular ou pelo computador. São 8 aulas, 2 quizzes de fixação e ferramentas de consulta para o dia a dia, como o catálogo de mapeamentos e a calculadora de secagem de cola.</p>
+      <p style="line-height:1.75;">Ao concluir a Formação Completa e ser aprovada no quiz final, você emite o seu certificado de 40 horas com o seu nome.</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:22px;">
+      <div class="card">
+        <div class="eyebrow">Para quem está começando</div>
+        <h3 class="font-display" style="margin:6px 0 8px;">Quer entrar na profissão</h3>
+        <p style="color:var(--cinza);font-size:0.92rem;line-height:1.7;margin:0;">Nunca aplicou extensão de cílios e quer aprender do zero, com segurança, para atender as primeiras clientes.</p>
+      </div>
+      <div class="card">
+        <div class="eyebrow">Para quem já atende</div>
+        <h3 class="font-display" style="margin:6px 0 8px;">Quer se atualizar</h3>
+        <p style="color:var(--cinza);font-size:0.92rem;line-height:1.7;margin:0;">Já trabalha com cílios e quer dominar mapeamentos, química da cola e retenção de 30 dias — e precificar melhor.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <div class="eyebrow">O que você aprende</div>
+      <h3 class="font-display" style="margin:6px 0 4px;">8 aulas · 2 quizzes · certificado de 40h</h3>
+      <p style="color:var(--cinza);font-size:0.9rem;">As 3 primeiras aulas são gratuitas — assista antes de decidir.</p>
+      <div class="eyebrow" style="margin:14px 0 8px;">Módulo gratuito</div>
+      ${gratis.map(a => linhaAula(a, "Gratuita")).join("")}
+      <div class="eyebrow" style="margin:18px 0 8px;">Formação Profissional Completa</div>
+      ${pagas.map(a => linhaAula(a, "Formação Completa")).join("")}
+      <div style="margin-top:16px;padding:14px 16px;border-radius:14px;background:var(--nude);">
+        <strong>Também incluso na Formação:</strong>
+        <span style="font-size:0.92rem;color:var(--cinza);"> 2 quizzes de fixação · certificado de 40 horas · catálogo de mapeamentos · calculadora de secagem de cola.</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <div class="eyebrow">Como funciona</div>
+      <h3 class="font-display" style="margin:6px 0 14px;">Do pagamento ao certificado</h3>
+      <ol style="line-height:2;margin:0;padding-left:22px;">
+        <li><strong>Você se cadastra e paga via Pix</strong> — informe nome e e-mail no checkout; o pagamento é processado pelo Mercado Pago.</li>
+        <li><strong>O acesso é liberado na hora</strong> — assim que o Pix é confirmado, as 5 aulas da Formação abrem neste navegador.</li>
+        <li><strong>Você estuda no seu ritmo</strong> — o acesso não expira e o progresso fica salvo.</li>
+        <li><strong>Conclui e emite o certificado</strong> — finalize as aulas, passe no quiz final e emita o certificado de 40h com o seu nome.</li>
+      </ol>
+      <p style="font-size:0.88rem;color:var(--cinza);margin:14px 0 0;">Se trocar de aparelho, seu acesso pode ser recuperado com o número do pagamento (ID) do comprovante do Pix — veja <a href="#/garantia" style="color:var(--rosa-forte);">Garantia &amp; Termos</a>.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <div class="eyebrow">Dúvidas frequentes</div>
+      <h3 class="font-display" style="margin:6px 0 14px;">Antes de decidir</h3>
+      <p style="line-height:1.75;"><strong>Preciso de experiência para começar?</strong><br><span style="color:var(--cinza);">Não. O módulo gratuito cobre os fundamentos, e a Formação avança passo a passo até a aplicação completa.</span></p>
+      <p style="line-height:1.75;"><strong>Como recebo o acesso depois de pagar?</strong><br><span style="color:var(--cinza);">O acesso é liberado automaticamente neste navegador assim que o Pix é confirmado. Não é preciso esperar nenhum e-mail.</span></p>
+      <p style="line-height:1.75;"><strong>E se eu não gostar do curso?</strong><br><span style="color:var(--cinza);">Você tem 7 dias de garantia a partir da compra. É só pedir o reembolso pelo nosso contato — veja as condições em <a href="#/garantia" style="color:var(--rosa-forte);">Garantia &amp; Termos</a>.</span></p>
+      <p style="line-height:1.75;margin-bottom:0;"><strong>As aulas são em vídeo?</strong><br><span style="color:var(--cinza);">Por enquanto, as aulas são em texto com ilustrações animadas passo a passo. As videoaulas estão em produção.</span></p>
+    </div>
+
+    <div class="card" style="text-align:center;">
+      <h3 class="font-display" style="margin-top:0;">Pronta para começar?</h3>
+      <p style="color:var(--cinza);">Formação Completa por ${preco} · pagamento único · 7 dias de garantia · acesso vitalício.</p>
+      ${state.pago
+        ? `<button class="btn btn-gold" data-goto="dashboard">Ir ao painel →</button>`
+        : `<button class="btn btn-gold" id="btn-comprar-vendas-2">Quero a Formação Completa — ${preco}</button>`}
+      <div style="margin-top:12px;"><button class="btn btn-outline" onclick="navigate('sobre')">Conhecer quem criou o curso</button></div>
+    </div>
+  `;
+}
+
+function attachVendasEvents(){
+  document.querySelectorAll("[data-goto]").forEach(btn=>{
+    btn.addEventListener("click", ()=> navigate(btn.dataset.goto));
+  });
+  ["btn-comprar-vendas", "btn-comprar-vendas-2"].forEach(id=>{
+    const btn = document.getElementById(id);
+    if(btn) btn.addEventListener("click", ()=> openUpsellModal());
+  });
+}
+
+/* ---------------- SOBRE ----------------
+   Apresentação honesta: o conteúdo foi criado e pesquisado pelo Douglas
+   e estruturado pela Elite Digital IA — sem instrutora ou credencial
+   inventada, e sem foto (não temos nenhuma). */
+function viewSobre(){
+  const c = LASH_CONTACT;
+  return `
+    ${headerBlock("Sobre a Lash Academy", "Quem criou este curso", "Sem instrutora inventada: aqui você sabe exatamente quem está por trás do conteúdo.")}
+
+    <div class="card" style="margin-bottom:22px;">
+      <h3 class="font-display" style="margin-top:0;">O que é a Lash Academy</h3>
+      <p style="line-height:1.75;">A Lash Academy é uma formação online em extensão de cílios, criada para quem quer entrar na profissão ou se atualizar com novas técnicas — do fundamento à precificação e captação de clientes.</p>
+      <p style="line-height:1.75;">O curso é 100% online e no seu ritmo: 8 aulas, 2 quizzes de fixação, ferramentas de consulta para o dia a dia e certificado de 40 horas ao concluir a Formação Completa.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <h3 class="font-display" style="margin-top:0;">Quem criou o conteúdo</h3>
+      <p style="line-height:1.75;">Todo o conteúdo da formação foi <strong>criado e pesquisado por Douglas, fundador da Elite Digital IA</strong>, e estruturado pela Elite Digital IA. Não há uma instrutora separada: a Lash Academy é um projeto da Elite Digital IA, que cria sites, plataformas e automação para comércios — e aplicou esse mesmo cuidado para montar uma formação direta, prática e sem enrolação.</p>
+      <p style="line-height:1.75;">Por isso você não vai encontrar aqui títulos ou credenciais inventadas. O que está no curso é o que foi pesquisado e organizado para ensinar de verdade: técnica, biossegurança e negócio.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <h3 class="font-display" style="margin-top:0;">O que a Lash Academy não promete</h3>
+      <p style="line-height:1.75;">A formação ensina a técnica e o negócio, mas <strong>não garante emprego, renda ou número de clientes</strong> — o resultado depende da sua prática e da sua região. O certificado comprova a conclusão do curso de 40 horas; ele não é um diploma de curso superior nem uma habilitação oficial.</p>
+    </div>
+
+    <div class="card">
+      <h3 class="font-display" style="margin-top:0;">Fale com a gente</h3>
+      <p style="line-height:1.75;color:var(--cinza);">Dúvidas sobre o curso, o acesso ou a garantia? Fale com a gente pelo WhatsApp ou pelo e-mail — os contatos estão no rodapé desta página.</p>
+      <p style="margin:0;">Instagram: <a href="${c.instagramUrl}" target="_blank" rel="noopener" style="color:var(--rosa-forte);">${c.instagramHandle}</a></p>
+      <div style="margin-top:16px;"><button class="btn btn-gold" onclick="navigate('vendas')">Ver a Formação Completa →</button></div>
+    </div>
+  `;
+}
+
+/* ---------------- GARANTIA, ACESSO E TERMOS ----------------
+   Garantia de 7 dias, acesso vitalício, como o acesso é entregue e
+   recuperado, suporte, termos de uso e privacidade. Sem CNPJ — nenhum
+   foi informado, então nenhum é exibido ou inventado. */
+function viewGarantia(){
+  const c = LASH_CONTACT;
+  return `
+    ${headerBlock("Transparência total", "Garantia, acesso e termos", "Tudo o que você precisa saber antes — e depois — de comprar a Formação Completa.")}
+
+    <div class="card" style="margin-bottom:22px;">
+      <h3 class="font-display" style="margin-top:0;">Garantia de 7 dias</h3>
+      <p style="line-height:1.75;">Você tem <strong>7 dias corridos a partir da data da compra</strong> para pedir o reembolso total do valor pago, sem precisar justificar o motivo.</p>
+      <p style="line-height:1.75;">Para pedir, fale com a gente pelo WhatsApp <a href="${c.whatsappUrl}" target="_blank" rel="noopener" style="color:var(--rosa-forte);">${c.whatsappDisplay}</a> ou pelo e-mail <a href="mailto:${c.email}" style="color:var(--rosa-forte);">${c.email}</a>, informando o número do pagamento (ID) que aparece no comprovante do Pix. O reembolso é feito via Mercado Pago, no mesmo Pix usado na compra, em até 7 dias úteis após a confirmação do pedido.</p>
+      <p style="line-height:1.75;margin-bottom:0;">Depois do prazo de 7 dias, não há reembolso — o acesso vitalício continua valendo normalmente.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <h3 class="font-display" style="margin-top:0;">Acesso vitalício</h3>
+      <p style="line-height:1.75;">O acesso à Formação Profissional Completa <strong>não expira</strong>: depois de comprar, você pode rever as aulas quando quiser, sem pagar nada a mais. Atualizações do conteúdo da Formação também ficam disponíveis para você, sem custo adicional.</p>
+      <p style="line-height:1.75;margin-bottom:0;">Os Extras comprados separadamente (e-books e materiais) também ficam disponíveis para sempre na aba Extras.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <h3 class="font-display" style="margin-top:0;">Como você recebe o acesso</h3>
+      <p style="line-height:1.75;">Assim que o Pix é confirmado pelo Mercado Pago, o acesso é liberado automaticamente <strong>neste navegador</strong> — não é preciso esperar nenhum e-mail ou código.</p>
+      <p style="line-height:1.75;">O seu acesso está vinculado ao pagamento. <strong>Guarde o comprovante do Pix: o número do pagamento (ID) é a sua chave de acesso.</strong> Se você trocar de aparelho, limpar os dados do navegador ou perder o acesso, fale com a gente informando o ID do pagamento e o e-mail usado no cadastro — a gente verifica a compra e libera o acesso de novo.</p>
+      <p style="line-height:1.75;margin-bottom:0;">Você também pode ver o ID do pagamento salvo neste navegador na aba <a href="#/perfil" style="color:var(--rosa-forte);">Perfil / Certificado</a>.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <h3 class="font-display" style="margin-top:0;">Suporte</h3>
+      <p style="line-height:1.75;">Dúvidas sobre o curso, o acesso, o certificado ou a garantia: fale com a gente pelo WhatsApp <a href="${c.whatsappUrl}" target="_blank" rel="noopener" style="color:var(--rosa-forte);">${c.whatsappDisplay}</a> ou pelo e-mail <a href="mailto:${c.email}" style="color:var(--rosa-forte);">${c.email}</a>. Atendimento em dias úteis, das 9h às 16h30.</p>
+      <p style="line-height:1.75;margin-bottom:0;">Também estamos no Instagram: <a href="${c.instagramUrl}" target="_blank" rel="noopener" style="color:var(--rosa-forte);">${c.instagramHandle}</a>.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
+      <h3 class="font-display" style="margin-top:0;">Termos de uso</h3>
+      <ul style="line-height:1.9;margin:0;padding-left:20px;">
+        <li>O acesso à Formação é <strong>pessoal e intransferível</strong>, vinculado ao pagamento que o liberou.</li>
+        <li>Não compartilhe o número do seu pagamento (ID) nem o acesso com outras pessoas: quem tiver o ID consegue abrir as aulas. Se isso acontecer, fale com a gente.</li>
+        <li>O conteúdo das aulas, quizzes e materiais é protegido: não copie, revenda ou distribua o material do curso, no todo ou em parte.</li>
+        <li>O certificado de 40 horas é emitido somente após a conclusão de todas as aulas da Formação e a aprovação no quiz final, com o nome informado no cadastro.</li>
+        <li>A Lash Academy pode atualizar o conteúdo das aulas para corrigir ou melhorar o material. Atualizações não mudam o preço já pago nem o acesso vitalício.</li>
+        <li>Os preços são os exibidos no site no momento da compra: Formação Profissional Completa R$ 97,00 (pagamento único via Pix) e Extras com os valores da loja.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3 class="font-display" style="margin-top:0;">Privacidade</h3>
+      <ul style="line-height:1.9;margin:0;padding-left:20px;">
+        <li>Coletamos <strong>nome e e-mail</strong> no checkout para liberar o seu acesso, emitir o seu certificado com o nome certo e falar com você sobre o curso.</li>
+        <li>O pagamento é processado pelo <strong>Mercado Pago</strong>: os dados do pagamento (incluindo o número do pagamento) ficam registrados lá, conforme a política de privacidade do Mercado Pago.</li>
+        <li>O seu progresso no curso (aulas concluídas, XP e medalhas) fica salvo <strong>no seu navegador</strong>, neste aparelho — não enviamos esse progresso para nenhum servidor.</li>
+        <li>Não vendemos nem compartilhamos os seus dados com terceiros para fins de marketing.</li>
+        <li>Para pedir a correção ou a exclusão dos seus dados de cadastro, fale com a gente pelos contatos acima.</li>
+      </ul>
+    </div>
+  `;
+}
+
+/* ---------------- RODAPÉ (renderizado a partir de LASH_CONTACT) ----------------
+   O rodapé é montado por JS para que os contatos vivam num só lugar
+   (LASH_CONTACT, em js/data.js). Sem links para o portfólio da Elite:
+   só um crédito discreto "Feito pela Elite Digital IA". */
+function renderFooter(){
+  const el = document.getElementById("edia-footer-inner");
+  if(!el) return;
+  const c = LASH_CONTACT;
+  const ano = new Date().getFullYear();
+  el.innerHTML = `
+    <div class="edia-footer__brand">
+      <img class="edia-footer__logo" src="logo-elite-digital.png" alt="Elite Digital IA">
+      <div class="edia-footer__brand-text">
+        <span class="edia-footer__brand-name">Lash Academy</span>
+        <div style="font-size:0.85rem;color:#9AA0B8;">Feito pela Elite Digital IA</div>
+      </div>
+    </div>
+
+    <div class="edia-footer__cols">
+      <div>
+        <div class="edia-footer__col-title">LASH ACADEMY</div>
+        <a class="edia-footer__link" href="#/vendas">Apresentação</a>
+        <a class="edia-footer__link" href="#/sobre">Sobre</a>
+        <a class="edia-footer__link" href="#/garantia">Garantia e Termos</a>
+        <a class="edia-footer__link" href="#/cursos">Módulo gratuito</a>
+      </div>
+      <div>
+        <div class="edia-footer__col-title">CONTATO</div>
+        <a class="edia-footer__link" href="${c.whatsappUrl}" target="_blank" rel="noopener">WhatsApp ${c.whatsappDisplay}</a>
+        <a class="edia-footer__link" href="mailto:${c.email}">${c.email}</a>
+        <a class="edia-footer__link" href="${c.instagramUrl}" target="_blank" rel="noopener">${c.instagramHandle}</a>
+      </div>
+    </div>
+
+    <hr class="edia-footer__divider">
+
+    <div class="edia-footer__bottom">
+      <div>© ${ano} Elite Digital IA. Todos os direitos reservados.</div>
+      <div class="edia-footer__tagline">Conteúdo criado e estruturado pela Elite Digital IA · Marca técnica: douglasdev.io</div>
+    </div>
+  `;
+}
+
 /* ---------------- DASHBOARD ---------------- */
 function viewDashboard(){
   const nivel = getNivel(state.xp);
@@ -257,9 +540,13 @@ function viewDashboard(){
   const totalAulas = COURSE_DATA.aulas.length;
   const pct = (state.concluidas.length / totalAulas) * 100;
   const proxima = COURSE_DATA.aulas.find(a => !state.concluidas.includes(a.id) && (a.modulo === "gratis" || state.pago));
+  // Sem nome cadastrado, não chama a visitante de "Sua Aluna" — o nome
+  // real vem do cadastro feito no checkout.
+  const saudacao = (state.perfil.nome && state.perfil.nome !== "Sua Aluna")
+    ? `Olá, ${escapeHtml(state.perfil.nome)} ✨` : "Olá! ✨";
 
   return `
-    ${headerBlock("Bem-vinda de volta", `Olá, ${escapeHtml(state.perfil.nome)} ✨`, "Continue sua jornada para se tornar uma Master Lash Designer.")}
+    ${headerBlock("Bem-vinda de volta", saudacao, "Continue sua jornada para se tornar uma Master Lash Designer.")}
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;margin-bottom:22px;">
       <div class="card" style="display:flex;align-items:center;gap:16px;">
@@ -796,9 +1083,21 @@ function viewPerfil(){
 
     <div class="card" style="margin-bottom:24px;max-width:460px;">
       <h3 class="font-display" style="margin-top:0;">Dados do perfil</h3>
-      <label style="font-size:0.85rem;font-weight:600;">Nome completo (aparece no certificado)</label>
+      <label style="font-size:0.85rem;font-weight:600;">Nome de exibição</label>
       <input id="input-nome" type="text" value="${escapeHtml(state.perfil.nome)}" style="width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid rgba(34,28,26,0.15);margin:8px 0 14px;">
       <button class="btn btn-primary" id="btn-salvar-perfil">Salvar perfil</button>
+      <p style="font-size:0.8rem;color:var(--cinza);margin:12px 0 0;">O nome que aparece no certificado é o do seu cadastro (abaixo), informado no checkout — não o nome de exibição.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:24px;max-width:460px;">
+      <h3 class="font-display" style="margin-top:0;">Seu cadastro e acesso</h3>
+      <p style="font-size:0.88rem;color:var(--cinza);margin-top:0;">Dados registrados no checkout e confirmados no pagamento. Para alterar o nome ou o e-mail do cadastro, fale com o suporte.</p>
+      <div style="font-size:0.92rem;line-height:2;">
+        <div><strong>Nome no cadastro:</strong> ${state.perfil.nomeCadastro ? escapeHtml(state.perfil.nomeCadastro) : "—"}</div>
+        <div><strong>E-mail:</strong> ${state.perfil.email ? escapeHtml(state.perfil.email) : "—"}</div>
+        <div><strong>Nº do pagamento (ID):</strong> ${getPaymentId() ? `<span style="font-family:'JetBrains Mono',monospace;font-size:0.85rem;">${escapeHtml(getPaymentId())}</span>` : "—"}</div>
+      </div>
+      ${getPaymentId() ? `<p style="font-size:0.8rem;color:var(--cinza);margin:12px 0 0;">Guarde esse número: ele é a sua chave de acesso. Se trocar de aparelho, informe o ID do pagamento ao suporte para recuperar o acesso.</p>` : ""}
     </div>
 
     <div class="card">
@@ -821,6 +1120,9 @@ function viewPerfil(){
 }
 
 function renderCertificado(){
+  // O certificado usa o nome do cadastro (confirmado no pagamento);
+  // sem cadastro, usa o nome de exibição.
+  const nomeCertificado = state.perfil.nomeCadastro || state.perfil.nome;
   return `
     <div class="lash-divider"><div class="line"></div><span>✦</span><div class="line"></div></div>
     <div class="certificate" id="certificado-print">
@@ -830,7 +1132,7 @@ function renderCertificado(){
         <div style="font-size:0.95rem;color:var(--cinza);margin-bottom:22px;">Formação Profissional em Lash Designer</div>
 
         <p style="font-size:0.95rem;">Certificamos que</p>
-        <div class="font-display" style="font-size:1.9rem;margin:6px 0 6px;color:var(--rosa-forte);">${escapeHtml(state.perfil.nome)}</div>
+        <div class="font-display" style="font-size:1.9rem;margin:6px 0 6px;color:var(--rosa-forte);">${escapeHtml(nomeCertificado)}</div>
         <p style="font-size:0.95rem;max-width:480px;margin:0 auto 22px;">
           concluiu com aproveitamento a Formação Profissional Completa em Lash Designer,
           com carga horária de <strong>40 horas</strong>, contemplando técnicas de mapeamento,
@@ -881,7 +1183,7 @@ function attachPerfilEvents(){
   if(btnSalvar){
     btnSalvar.addEventListener("click", ()=>{
       const nome = document.getElementById("input-nome").value.trim();
-      state.perfil.nome = nome || "Sua Aluna";
+      state.perfil.nome = nome || "";
       saveState();
       showToast("Perfil atualizado");
       render();
@@ -941,6 +1243,7 @@ function openCheckoutModal(opts){
 
   function paintIntro(){
     const nomeAtual = (state.perfil.nome && state.perfil.nome !== "Sua Aluna") ? state.perfil.nome : "";
+    const emailAtual = state.perfil.email || "";
     const compraveis = extrasCompraveis();
     const total = calcularTotal();
     const totalFormatado = formatarPreco(total);
@@ -993,6 +1296,13 @@ function openCheckoutModal(opts){
         </label>
         <input id="input-nome-checkout" type="text" placeholder="Digite seu nome completo aqui"
                value="${escapeHtml(nomeAtual)}"
+               style="width:100%;padding:12px 14px;border-radius:10px;border:1.5px solid rgba(34,28,26,0.15);margin-bottom:12px;font-size:0.95rem;">
+
+        <label style="font-size:0.85rem;font-weight:600;display:block;margin-bottom:6px;">
+          Seu e-mail <span style="font-weight:400;color:var(--cinza);">(para o seu cadastro e contato sobre o curso)</span>
+        </label>
+        <input id="input-email-checkout" type="email" placeholder="voce@email.com"
+               value="${escapeHtml(emailAtual)}"
                style="width:100%;padding:12px 14px;border-radius:10px;border:1.5px solid rgba(34,28,26,0.15);margin-bottom:18px;font-size:0.95rem;">
 
         <button class="btn btn-gold" id="btn-gerar-pix" style="width:100%;" ${total <= 0 ? "disabled" : ""}>
@@ -1000,6 +1310,9 @@ function openCheckoutModal(opts){
         </button>
         <p style="font-size:0.72rem;color:var(--cinza);margin-top:10px;text-align:center;">
           Seu acesso é liberado automaticamente após a confirmação do Pix.
+        </p>
+        <p style="font-size:0.72rem;color:var(--cinza);margin-top:6px;text-align:center;">
+          Ao pagar, você concorda com os <a href="#/garantia" id="link-termos-checkout" style="color:var(--rosa-forte);">Termos de Uso e a Política de Privacidade</a>.
         </p>
       </div>
     `;
@@ -1021,10 +1334,22 @@ function openCheckoutModal(opts){
         showToast("Digite seu nome completo para continuar");
         return;
       }
+      const emailInput = overlay.querySelector("#input-email-checkout");
+      const email = (emailInput.value || "").trim();
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+        emailInput.style.borderColor = "var(--rosa-forte)";
+        emailInput.focus();
+        showToast("Digite um e-mail válido para continuar");
+        return;
+      }
+      // Cadastro: nome e e-mail vão para o servidor junto com o pagamento
+      // (create-pix registra no Mercado Pago) e valem para o certificado.
       state.perfil.nome = nome;
+      state.perfil.email = email;
       saveState();
       gerarPix();
     });
+    overlay.querySelector("#link-termos-checkout").addEventListener("click", fechar);
   }
 
   function paintCarregando(){
@@ -1105,6 +1430,9 @@ function openCheckoutModal(opts){
           });
           carrinhoExtras.clear();
           saveState();
+          // O pagamento acabou de ser criado com nome e e-mail: busca o
+          // cadastro confirmado no servidor para o perfil e o certificado.
+          sincronizarCadastro();
           paintSucesso();
           render();
         }else if(["rejected","cancelled"].includes(dados.status)){
@@ -1122,6 +1450,7 @@ function openCheckoutModal(opts){
         <div style="font-size:2.4rem;">🎉</div>
         <h2 class="font-display" style="margin:10px 0;">Pagamento confirmado!</h2>
         <p style="color:var(--cinza);">${incluirFormacao ? "A Formação Profissional Completa já está liberada no seu acesso." : "Seus itens já estão disponíveis na aba Extras."}</p>
+        <p style="font-size:0.8rem;color:var(--cinza);">Guarde o comprovante do Pix: o número do pagamento é a sua chave de acesso. Se trocar de aparelho, você recupera o acesso com ele.</p>
         <button class="btn btn-gold" id="btn-fechar-sucesso" style="width:100%;margin-top:16px;">Continuar</button>
       </div>
     `;
@@ -1140,7 +1469,7 @@ function openCheckoutModal(opts){
       const resp = await fetch("/api/criar-pagamento", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nome: state.perfil.nome, valor: total, itens })
+        body: JSON.stringify({ nome: state.perfil.nome, email: state.perfil.email, valor: total, itens })
       });
       const dados = await resp.json();
       if(!resp.ok){

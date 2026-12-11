@@ -81,6 +81,18 @@ exports.handler = async (event) => {
   try { payload = JSON.parse(event.body || "{}"); } catch (e) { /* payload vazio é aceitável */ }
 
   const nomePagador = (payload.nome || "Aluna Lash Academy").toString().slice(0, 60);
+  // Cadastro da aluna (Fase 2): o e-mail é obrigatório — ele identifica a
+  // aluna no pagamento e vale para contato sobre o curso e para o
+  // certificado. O nome e o e-mail ficam gravados no `metadata` do
+  // pagamento no Mercado Pago (é o registro do cadastro no servidor, sem
+  // banco de dados próprio) e voltam em verify-access.js.
+  const emailPagador = (payload.email || "").toString().trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailPagador)) {
+    return {
+      statusCode: 400,
+      body: JSON.stringify({ error: "Informe um e-mail válido para o cadastro." })
+    };
+  }
   const idempotencyKey = `lashacademy-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   const { total, descricao, itensValidos } = calcularCobranca(payload.itens);
@@ -108,8 +120,12 @@ exports.handler = async (event) => {
         // aprovado refere-se à Formação Profissional Completa.
         external_reference: `lashacademy:${itensValidos.join("+")}`,
         payment_method_id: "pix",
+        // Cadastro da aluna: o e-mail real vira o e-mail do pagador e o
+        // nome+e-mail ficam no metadata do pagamento — é assim que o
+        // cadastro é persistido no servidor (ver verify-access.js).
+        metadata: { nome: nomePagador, email: emailPagador },
         payer: {
-          email: "aluna@lashacademy.com.br",
+          email: emailPagador,
           first_name: nomePagador
         }
       })

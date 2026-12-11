@@ -8,12 +8,20 @@
 // verificação — o código está duplicado de propósito nos dois arquivos para
 // cada função ser autocontida; se mudar a regra, mude nos dois lugares).
 //
+// CADASTRO (Fase 2): além de `{ ok, status, valor }`, a resposta traz o
+// nome e o e-mail registrados no `metadata` do pagamento (gravados por
+// create-pix.js no checkout). É assim que o front-end sincroniza o perfil
+// e o certificado usa o nome do cadastro. Pagamentos criados antes da
+// Fase 2 não têm metadata — nesse caso `nome`/`email` voltam `null` e o
+// front mantém os dados locais.
+//
 // LIMITES HONESTOS (melhoria intermediária, não é um paywall verdadeiro):
 // - O ID do pagamento fica no navegador da aluna (localStorage). IDs podem
 //   ser compartilhados entre pessoas.
-// - Não há identidade da aluna (sem cadastro/login): quem tiver um ID de
-//   pagamento aprovado da Formação consegue abrir as aulas.
-// - O travamento real, com cadastro de alunas, fica para a Fase 2.
+// - Não há login/senha: quem tiver um ID de pagamento aprovado da Formação
+//   consegue abrir as aulas. O cadastro vincula um nome e um e-mail ao
+//   pagamento, mas não impede o compartilhamento do ID.
+// - O travamento real, com login e banco de dados, continua fora de escopo.
 //
 // Requer a variável de ambiente MP_ACCESS_TOKEN (a mesma de create-pix.js).
 
@@ -67,9 +75,13 @@ exports.handler = async (event) => {
       return { statusCode: 200, body: JSON.stringify({ ok: false, status: "not_found" }) };
     }
     const ok = pagamentoDaFormacao(pagamento);
+    // Cadastro registrado no pagamento (metadata, gravado por create-pix).
+    const meta = (pagamento.metadata && typeof pagamento.metadata === "object") ? pagamento.metadata : {};
+    const nome = (meta.nome || null);
+    const email = (meta.email || null);
     return {
       statusCode: 200,
-      body: JSON.stringify({ ok, status: pagamento.status, valor: pagamento.transaction_amount })
+      body: JSON.stringify({ ok, status: pagamento.status, valor: pagamento.transaction_amount, nome, email })
     };
   } catch (err) {
     return {

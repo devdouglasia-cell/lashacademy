@@ -158,7 +158,7 @@ const COURSE_DATA = {
             "41. Mais uma cliente satisfeita saindo com o olhar renovado. Obrigada pela confiança! 💛",
             "42. Formada e certificada em [técnica/curso], sempre em busca de atualização pra entregar o melhor resultado pra você.",
             "43. Cada avaliação de 5 estrelas me motiva a continuar entregando o meu melhor. Obrigada, [nome da cliente]!",
-            "44. Depoimento de cliente: 'Nunca pensei que fosse durar tanto tempo sem cair!' — resultado de técnica + cuidado em casa.",
+            "44. Durabilidade não é sorte: é técnica bem aplicada + cuidado em casa. É assim que o resultado dura semanas.",
             "45. Já são [número] atendimentos realizados com muito carinho e atenção aos detalhes.",
             "46. Trabalho sempre com produtos de procedência garantida — sua segurança em primeiro lugar.",
             "47. Antes de qualquer aplicação, faço teste de alergia com toda cliente nova. Segurança não é detalhe, é prioridade.",
@@ -477,4 +477,20 @@ const COURSE_DATA = {
     { id: "quiz_pago", nome: "Especialista Aprovada", descricao: "Acertou o quiz da Formação Profissional", icone: "🏅" },
     { id: "certificado", nome: "Master Lash Designer", descricao: "Emitiu o certificado oficial", icone: "👑" }
   ]
+};
+
+/* =========================================================================
+   CONTATO — ÚNICO LUGAR ONDE OS CONTATOS DA LASH ACADEMY VIVEM
+   O rodapé, a página Sobre e a página de Garantia & Termos leem daqui
+   (renderFooter() em js/app.js). Quando a Lash Academy tiver WhatsApp e
+   e-mail próprios, troque SÓ AQUI — nada mais precisa mudar.
+   Hoje os contatos são os da Elite Digital IA (decisão do Douglas,
+   10/12/2026): o WhatsApp/e-mail próprios da Lash ainda não existem.
+   ========================================================================= */
+const LASH_CONTACT = {
+  whatsappDisplay: "(11) 91770-0572",
+  whatsappUrl: "https://wa.me/5511917700572",
+  email: "devdouglas.ia@gmail.com",
+  instagramHandle: "@lashacademy.oficial",
+  instagramUrl: "https://instagram.com/lashacademy.oficial"
 };

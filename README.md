@@ -11,9 +11,9 @@ lashacademy/
 ├── css/
 │   └── style.css                      → identidade visual (cores, tipografia, componentes)
 ├── js/
-│   ├── data.js                        → conteúdo editável: aulas, quizzes, catálogo, níveis, medalhas, preço
+│   ├── data.js                        → conteúdo editável: aulas, quizzes, catálogo, níveis, medalhas, preço + LASH_CONTACT (contatos, único lugar)
 │   ├── illustrations.js               → ilustrações SVG animadas de aplicação de cílios
-│   └── app.js                         → lógica do app: roteamento, XP, quiz, certificado, fluxo do Pix
+│   └── app.js                         → lógica do app: roteamento, XP, quiz, certificado, fluxo do Pix, páginas de vendas/Sobre/Garantia e rodapé
 ├── netlify/
 │   └── functions/
 │       ├── create-pix.js              → cria a cobrança Pix no Mercado Pago
@@ -82,7 +82,17 @@ Todo o conteúdo (aulas, textos, quizzes, catálogo de cílios, níveis e medalh
 
 O acesso à Formação é comprovado pelo **ID do pagamento** no Mercado Pago, guardado no navegador da aluna após a aprovação do Pix. Ao abrir uma aula paga, o site chama `/api/aula`, que confirma no Mercado Pago se o pagamento está aprovado, vale R$ 97 ou mais e refere-se à Formação — só então o conteúdo é servido. Ao recarregar a página, o acesso é revalidado por `/api/verificar-acesso`.
 
-**Limites honestos:** o ID do pagamento pode ser compartilhado entre pessoas e não há identidade da aluna (sem cadastro/login). Isso é uma melhoria intermediária — o travamento real, com cadastro de alunas, fica para a Fase 2.
+**Cadastro (Fase 2):** no checkout, a aluna informa **nome e e-mail** antes de gerar o Pix. O servidor grava os dois no `metadata` do pagamento no Mercado Pago (é o registro do cadastro — não há banco de dados próprio) e usa o e-mail real como `payer.email`. O `verify-access` devolve nome e e-mail, o site sincroniza o perfil, e o **certificado usa o nome do cadastro**. A aba Perfil mostra nome do cadastro, e-mail e o nº do pagamento (ID) — a chave de acesso para recuperar o acesso em outro aparelho.
+
+**Limites honestos:** o ID do pagamento pode ser compartilhado entre pessoas e não há login/senha — quem tiver um ID de pagamento aprovado da Formação consegue abrir as aulas. O cadastro vincula um nome e um e-mail ao pagamento, mas não impede o compartilhamento do ID. O travamento real, com login e banco de dados, continua fora de escopo.
+
+## Fase 2 — Estrutura de venda (implementada localmente em 11/12/2026, aguardando revisão antes do push)
+
+- **Página de vendas (`#/vendas`) é a entrada do site:** visitante sem acesso pago cai nela; aluna com acesso vai direto ao painel. O que é o curso, para quem é, as 8 aulas (3 grátis + 5 da Formação), 2 quizzes, certificado de 40h, preço fixo R$ 97, garantia de 7 dias, acesso vitalício e CTA para comprar — sem depoimentos, sem números de alunas e sem instrutora inventada. O módulo gratuito continua acessível a partir dela.
+- **Sobre (`#/sobre`):** o conteúdo foi criado e pesquisado por Douglas, fundador da Elite Digital IA, e estruturado pela Elite Digital IA. Não há instrutora separada nem foto (nenhuma foi fornecida).
+- **Garantia & Termos (`#/garantia`):** garantia de 7 dias (como pedir o reembolso), acesso vitalício, como o acesso é entregue e recuperado (ID do pagamento), suporte, termos de uso e privacidade. Sem CNPJ — nenhum foi informado.
+- **Marca separada:** o rodapé não tem mais links para o portfólio da Elite (Serviços/Projetos/FAQ) — só o crédito discreto "Feito pela Elite Digital IA" e links internos (Apresentação, Sobre, Garantia e Termos, Módulo gratuito).
+- **Contatos centralizados:** todos os contatos (WhatsApp, e-mail, Instagram) vivem num só lugar — `LASH_CONTACT`, no topo de `js/data.js` — e o rodapé é montado por JS a partir dele (`renderFooter()` em `js/app.js`). Hoje são os contatos da Elite; quando a Lash tiver WhatsApp/e-mail próprios, basta trocar ali.
 
 ## Progresso do aluno
 
