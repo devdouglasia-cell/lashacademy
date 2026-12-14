@@ -25,7 +25,7 @@ const PRECOS = {
     descricao: "Formação Profissional Completa"
   },
   extras: {
-    "precificacao": { preco: 47.00, descricao: "E-book: Precificação Lash" },
+    "precificacao": { preco: 27.99, descricao: "E-book: Precificação Lash" },
     "legendas-instagram": { preco: 37.00, descricao: "E-book: 50 Legendas para Instagram" },
     "biosseguranca-anamnese": { preco: 27.00, descricao: "Checklist de Biossegurança + Ficha de Anamnese" },
     "script-vendas": { preco: 37.00, descricao: "E-book: Script de Vendas" }

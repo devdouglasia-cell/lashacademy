@@ -20,7 +20,7 @@ const COURSE_DATA = {
   // Extras — produtos avulsos vendidos separadamente na loja de Extras.
   //
   // REGRA: nenhum extra é bônus. Os 4 itens são pagos separadamente
-  // (R$ 47 / R$ 37 / R$ 27 / R$ 37) — nada é entregue de graça junto com a
+  // (R$ 27,99 / R$ 37 / R$ 27 / R$ 37) — nada é entregue de graça junto com a
   // Formação Completa. Decisão registrada em 11/12/2026.
   extras: [
     {
@@ -28,7 +28,7 @@ const COURSE_DATA = {
       nome: "Precificação Lash: Quanto Cobrar Sem Perder Cliente",
       tipo: "ebook",
       resumo: "O passo a passo para calcular seu preço de verdade — sem chutar, sem copiar concorrência e sem trabalhar de graça.",
-      precoAvulso: 47.00,
+      precoAvulso: 27.99,
       capitulos: [
         {
           titulo: "1. Por que copiar o preço da concorrência quebra seu negócio",
